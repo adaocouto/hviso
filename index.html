@@ -721,7 +721,13 @@ header{margin-bottom:14px!important}.header-controls{margin-top:0!important;marg
 
     .rounding-link{display:block;background:transparent;color:#1A3A6B;border:0;padding:7px 0;min-height:44px;max-width:100%;font:400 .9rem/1.4 Arial,Helvetica,sans-serif;width:100%;overflow-wrap:anywhere;text-align:left;cursor:pointer}
     .rounding-link span{font-weight:600;text-decoration:underline;text-underline-offset:3px}
-    .rounding-link:focus,#roundingClose:focus{outline:2px solid #2563A8;outline-offset:2px}
+    .rounding-link:focus{outline:2px solid #2563A8;outline-offset:-2px}
+    .rounding-link:focus:not(:focus-visible){outline:none}
+    @supports selector(:has(:focus-visible)){
+      .rounding-summary:has(.rounding-link:focus-visible){outline:2px solid #2563A8;outline-offset:-2px}
+      .rounding-link:focus-visible{outline:none}
+    }
+    #roundingClose:focus{outline:2px solid #2563A8;outline-offset:2px}
     #roundingDetails{padding:14px;overflow-wrap:anywhere}
     #roundingBody h2{font-size:1.1rem;color:#1E3A67;margin:0 0 10px}
     #roundingBody section{background:#FFF5DE;color:#0F172A;border:1px solid #64748B;border-radius:12px;padding:9px 12px;margin-bottom:10px}
@@ -2834,8 +2840,7 @@ header{margin-bottom:14px!important}.header-controls{margin-top:0!important;marg
           ? target.closest('[data-minimizable-toggle],.legal-disclaimer-collapsible > summary,.btn-back-to-top') : null;
         let pendingCommitClick = null;
         document.addEventListener('pointerdown', () => { pendingCommitClick = null; }, true);
-        document.addEventListener('pointercancel', () => { pendingCommitClick = null; }, true);
-        document.addEventListener('touchcancel', () => { pendingCommitClick = null; }, true);
+        document.addEventListener(window.PointerEvent?'pointercancel':'touchcancel', () => { pendingCommitClick = null; }, {capture:true, passive:true});
         document.addEventListener('mousedown', event => {
           pendingCommitClick = null;
           const control = commitClickControl(event.target);
@@ -2980,16 +2985,14 @@ header{margin-bottom:14px!important}.header-controls{margin-top:0!important;marg
         const cancelViewportAdjustment=()=>{if(resizeFrame!==null)cancelAnimationFrame(resizeFrame);resizeFrame=null;};
         const cancelManual=()=>{manual=true;cancelViewportAdjustment();cancelFocusScroll();};
         // Uma intervenção manual cancela somente o posicionamento pendente.
-        ['wheel','touchstart','pointerdown'].forEach(t=>window.addEventListener(t,()=>{
+        ['wheel',window.PointerEvent?'pointerdown':'touchstart'].forEach(t=>window.addEventListener(t,()=>{
           cancelManual();cancelResultNavigation();window.HVisoCancelHelpReturn?.();
         },{passive:true}));
-        let tabNavigation=false, enterHeld=false, enterConsumed=false, pointerFocusTarget=null;
+        let tabNavigation=false, enterHeld=false, enterConsumed=false;
         document.addEventListener('keydown',e=>{if(e.isTrusted&&e.key==='Tab'&&!e.isComposing)tabNavigation=true;},true);
-        document.addEventListener('pointerdown',e=>{tabNavigation=false;pointerFocusTarget=e.target;},true);
-        document.addEventListener('pointerup',()=>{pointerFocusTarget=null;},true);
-        document.addEventListener('pointercancel',()=>{pointerFocusTarget=null;},true);
-        window.addEventListener('blur',()=>{tabNavigation=false;enterHeld=false;enterConsumed=false;pointerFocusTarget=null;});
-        document.addEventListener('focusin',e=>{const viaTab=tabNavigation;tabNavigation=false;pointerFocusTarget=null;cancelFocusScroll();cancelViewportAdjustment();manual=false;settledGeometry=viewportGeometry();if(focusFields.includes(e.target))positionNextField(e.target);if(viaTab)selectEditableContent(e.target);});
+        document.addEventListener('pointerdown',()=>{tabNavigation=false;},{capture:true,passive:true});
+        window.addEventListener('blur',()=>{tabNavigation=false;enterHeld=false;enterConsumed=false;});
+        document.addEventListener('focusin',e=>{const viaTab=tabNavigation;tabNavigation=false;cancelFocusScroll();cancelViewportAdjustment();manual=false;settledGeometry=viewportGeometry();if(focusFields.includes(e.target))positionNextField(e.target);if(viaTab)selectEditableContent(e.target);});
         const observeViewport=()=>{
           const field=document.activeElement;
           if(manual||!focusFields.includes(field)||sameGeometry(settledGeometry,viewportGeometry()))return;
@@ -3156,7 +3159,6 @@ header{margin-bottom:14px!important}.header-controls{margin-top:0!important;marg
       let preserveIncompatible = false;
       let recoveryUserEdit = false;
       const unresolved = new Set();
-      let scrolling = false;
       let weightComposition = null;
       let recoveredWeightEdited = false;
       // Marcador de limpeza no próprio registro (schema 1; legado sem marcador).
@@ -3325,7 +3327,7 @@ header{margin-bottom:14px!important}.header-controls{margin-top:0!important;marg
         weightComposition={value:weight.value,trustedInput:false,generation};
       });
       // O handler de edicao, registrado antes deste, ja normalizou o peso.
-      // Nunca persistir texto intermediario, inclusive por scroll/pagehide.
+      // Nunca persistir texto intermediario, inclusive no pagehide.
       weight.addEventListener('compositionend',event=>{
         const composition=weightComposition;weightComposition=null;
         if(!composition || !event.data || weight.value===composition.value) return;
@@ -3344,11 +3346,6 @@ header{margin-bottom:14px!important}.header-controls{margin-top:0!important;marg
       cards.forEach(card => card.querySelector('[data-minimizable-toggle]')?.addEventListener('click', save));
       document.getElementById('calcularDados').addEventListener('click',save);
       window.addEventListener('pagehide', save);
-      window.addEventListener('scroll', () => {
-        if (scrolling) return;
-        scrolling = true;
-        window.setTimeout(() => { scrolling = false; save(); }, 250);
-      }, { passive: true });
       const restoreAndObserve=()=>{restore();observedFields=observeFields();};
       if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded',restoreAndObserve,{once:true}); else restoreAndObserve();
       window.addEventListener('pageshow', () => {if(!window.HVisoIphoneTouch||scrollX||scrollY)window.scrollTo(0,0);});
